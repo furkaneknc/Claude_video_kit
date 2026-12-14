@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>@font-face{font-family:"SB";src:url(fonts/InterDisplay-Black.otf)}html,body{margin:0}</style></head><body><canvas id="c" width="1080" height="1920"></canvas>
+<script src="kit.js"></script><script src="kelime_kit.js"></script><script src="bg.js"></script>
+<script src="bg2.js"></script>
+<script src="bg3.js"></script>
+<script src="bg4.js"></script>
+<script>const Q=new URLSearchParams(location.search),c=document.getElementById('c').getContext('2d');
+window.DURATION=1;window.SHOTS_T=[];window.ready=Promise.resolve(true);
+window.frameJPEG=(t,q)=>{c.setTransform(1,0,0,1,0,0);const f=window[Q.get('bg')];f(c,t,JSON.parse(Q.get('o')||'{}'));if(Q.get('man')){man(c,540,1000,1.0,PK.DAWE,{T:t,expr:'smile',arms:'down'});}vignette(c,0.42);return c.canvas.toDataURL('image/jpeg',q);};</script></body></html>

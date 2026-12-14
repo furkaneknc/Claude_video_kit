@@ -1,0 +1,249 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+</head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="../../engine/core.js"></script>
+<script src="../../engine/fx.js"></script>
+<script>
+// ============================================================
+//  BlockLuma • Pilot: "Bu hamleyi bulabilir misin?"
+// ============================================================
+const TITLE = '"Archivo Black", "Fira Sans", sans-serif';
+const UI = '"Fira Sans", "DejaVu Sans", sans-serif';
+const N = 8, CELL = 96, GAP = 7, BS = N * CELL + (N - 1) * GAP, BX = (W - BS) / 2, BY = 480;
+const COLS = [['#5ff0ff', '#19b6e8', '#0a5f8f'], ['#ff7ad0', '#ff2fa6', '#8f0f5c'], ['#a8ff6e', '#56e02a', '#24760c'], ['#ffd06a', '#ffa020', '#9a4e05'], ['#c3a1ff', '#8a5cff', '#43229a'], ['#fff07a', '#ffd21f', '#9a7a05']];
+// --- bulmaca tahtası (tohumlu, kısıtlı) ---
+const BOARD = (() => {
+  const r = rng(2024); let g;
+  for (let attempt = 0; attempt < 500; attempt++) {
+    g = Array.from({ length: N }, () => Array(N).fill(-1));
+    for (let y = 0; y < 6; y++) for (let x = 0; x < N; x++) { const p = 0.42 + y * 0.075; if (r() < p) g[y][x] = Math.floor(r() * 6); }
+    for (let y = 0; y < 6; y++) g[y][4] = Math.floor(r() * 6);       // 4. sütun dolu
+    for (let x = 0; x < N; x++) { g[6][x] = x === 3 || x === 4 ? -1 : Math.floor(r() * 6); g[7][x] = x === 4 ? -1 : Math.floor(r() * 6); }
+    let ok = true;
+    for (let y = 0; y < 6; y++) if (g[y].every(v => v >= 0)) ok = false;           // başka dolu satır yok
+    for (let x = 0; x < N; x++) if (x !== 4) { let full = true; for (let y = 0; y < 6; y++) if (g[y][x] < 0) full = false; if (full) ok = false; } // başka dolu sütun yok
+    if (ok) break;
+  }
+  return g;
+})();
+const PIECES = [
+  { id: 'A', cells: [[0, 0], [0, 1]], col: 3 },              // yatay ikili -> 1 sıra
+  { id: 'B', cells: [[0, 0], [0, 1], [1, 1]], col: 0 },      // L -> 3 sıra (doğru)
+  { id: 'C', cells: [[0, 0], [1, 0]], col: 1 },              // dikey ikili -> 2 sıra
+];
+const TARGET = [6, 3]; // B'nin (0,0) hücresi -> satır 6, sütun 3
+const CLEAR_ROWS = [6, 7], CLEAR_COL = 4;
+// --- zaman çizelgesi ---
+const T_TRAY = 1.2, T_CD0 = 2.2, T_CD1 = 7.2, T_ANS = 7.4, T_FLY0 = 8.1, T_FLY1 = 8.75, T_CLR = 8.95, T_SUM = 11.8, T_END = 15.3, DUR = 18.5;
+
+// ---------- çizim yardımcıları ----------
+function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+function block(c, x, y, s, ci, a = 1, glow = 0) {
+  const col = COLS[ci]; const r = s * 0.18;
+  c.save(); c.globalAlpha *= a;
+  if (glow > 0) { c.shadowColor = col[1]; c.shadowBlur = 40 * glow; }
+  const g = c.createLinearGradient(x, y, x, y + s); g.addColorStop(0, col[0]); g.addColorStop(0.55, col[1]); g.addColorStop(1, col[2]);
+  rr(c, x, y, s, s, r); c.fillStyle = g; c.fill(); c.shadowBlur = 0;
+  // iç kenar (bevel)
+  rr(c, x + s * 0.09, y + s * 0.09, s * 0.82, s * 0.82, r * 0.7); c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = s * 0.035; c.stroke();
+  // parlama
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(x + s * 0.34, y + s * 0.26, s * 0.2, s * 0.09, -0.5, 0, 6.283); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(x + s * 0.22, y + s * 0.2, s * 0.045, 0, 6.283); c.fill();
+  // alt koyuluk
+  rr(c, x, y, s, s, r); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 2; c.stroke();
+  c.restore();
+}
+const cellXY = (row, col) => [BX + col * (CELL + GAP), BY + row * (CELL + GAP)];
+function bokeh(c, t) {
+  for (let i = 0; i < 22; i++) {
+    const x = frac(hn(i) + t * 0.01 * (0.3 + hn(i * 2))) * (W + 300) - 150, y = frac(hn(i * 3) - t * 0.015 * (0.4 + hn(i * 5))) * (H + 300) - 150, r = 40 + hn(i * 7) * 120;
+    const col = COLS[i % 6][1]; const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col + '30'); g.addColorStop(1, col + '00'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+}
+function txt(c, s, x, y, size, o = {}) {
+  c.save(); c.font = `${o.weight || ''} ${size}px ${o.font || TITLE}`; c.textAlign = o.align || 'center'; c.textBaseline = 'middle';
+  c.globalAlpha = o.alpha ?? 1; if (o.spacing) c.letterSpacing = o.spacing + 'px';
+  c.translate(x, y); const sc = o.scale ?? 1; c.scale(sc, sc); c.rotate(o.rot || 0);
+  if (o.glow) { c.shadowColor = o.glow; c.shadowBlur = o.blur || 30; }
+  if (o.stroke) { c.lineJoin = 'round'; c.strokeStyle = o.stroke; c.lineWidth = o.sw || 10; c.strokeText(s, 0, 0); }
+  if (o.grad) { const m = c.measureText(s).width; const g = c.createLinearGradient(-m / 2, -size / 2, m / 2, size / 2); o.grad.forEach((cc, i) => g.addColorStop(i / (o.grad.length - 1), cc)); c.fillStyle = g; } else c.fillStyle = o.color || '#fff';
+  c.fillText(s, 0, 0); c.restore();
+}
+function brain(c, x, y, s, t) { // basit beyin simgesi
+  c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#ff8fd6'; c.strokeStyle = '#8f0f5c'; c.lineWidth = 3;
+  [[-14, -8, 16], [6, -12, 16], [18, 4, 14], [-4, 8, 16], [-20, 8, 12]].forEach(([a, b, r]) => { c.beginPath(); c.arc(a, b, r, 0, 6.283); c.fill(); c.stroke(); });
+  c.strokeStyle = 'rgba(140,15,92,0.7)'; c.beginPath(); c.moveTo(-4, -22); c.quadraticCurveTo(-2, 0, -6, 22); c.stroke(); c.restore();
+}
+function check(c, x, y, s, ok) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = ok ? '#3ee07a' : '#ff4d6d'; c.beginPath(); c.arc(0, 0, 26, 0, 6.283); c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath();
+  if (ok) { c.moveTo(-11, 1); c.lineTo(-3, 10); c.lineTo(13, -9); } else { c.moveTo(-9, -9); c.lineTo(9, 9); c.moveTo(9, -9); c.lineTo(-9, 9); }
+  c.stroke(); c.restore();
+}
+
+// ---------- ana sahne ----------
+function scene(c, T) {
+  skyGrad(c, [[0, '#0a0620'], [0.45, '#1b0f45'], [1, '#07142e']]);
+  bokeh(c, T);
+  const cleared = T >= T_CLR + 0.55;
+  const [sx, sy] = shake(T, T_CLR + 0.5, 0.6, 18);
+  c.save(); c.translate(sx, sy);
+  // tahta paneli
+  const drop = easeOutBack(seg(T, 0, 0.7));
+  c.save(); c.translate(0, (1 - drop) * -200); c.globalAlpha = clamp(drop * 1.2);
+  rr(c, BX - 26, BY - 26, BS + 52, BS + 52, 36);
+  const pg = c.createLinearGradient(0, BY, 0, BY + BS); pg.addColorStop(0, 'rgba(70,50,150,0.55)'); pg.addColorStop(1, 'rgba(20,20,70,0.65)'); c.fillStyle = pg; c.fill();
+  c.strokeStyle = 'rgba(160,140,255,0.55)'; c.lineWidth = 3; c.stroke();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const [px, py] = cellXY(y, x); rr(c, px, py, CELL, CELL, 16); c.fillStyle = 'rgba(10,8,40,0.55)'; c.fill(); c.strokeStyle = 'rgba(120,110,220,0.18)'; c.lineWidth = 2; c.stroke(); }
+  c.restore();
+  // bloklar (kademeli düşüş)
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const v = BOARD[y][x]; if (v < 0) continue;
+    const isClr = CLEAR_ROWS.includes(y) || x === CLEAR_COL;
+    if (cleared && isClr) continue;
+    const d = 0.15 + (y * 8 + x) * 0.012, p = easeOutBack(seg(T, d, d + 0.35));
+    if (p <= 0) continue;
+    const [px, py] = cellXY(y, x);
+    let glow = 0, sc = 1;
+    if (isClr && T > T_CLR) { const k = seg(T, T_CLR + (CLEAR_ROWS.includes(y) ? (y - 6) * 0.12 : 0.24), T_CLR + 0.5); glow = k * 0.55; sc = 1 + k * 0.08; }
+    const shimmer = cleared ? 0.15 * Math.max(0, Math.sin(T * 6 - x * 0.5 - y * 0.5)) : 0;
+    c.save(); c.translate(px + CELL / 2, py + CELL / 2 - (1 - p) * 120); c.scale(sc * clamp(p), sc * clamp(p));
+    block(c, -CELL / 2, -CELL / 2, CELL, v, 1, glow + shimmer); c.restore();
+  }
+  // yerleşen parça B
+  const piece = PIECES[1];
+  const trayPos = trayCell(1);
+  if (T >= T_FLY0 && !cleared) {
+    const p = ease(seg(T, T_FLY0, T_FLY1)), land = seg(T, T_FLY1, T_FLY1 + 0.18);
+    const [tx, ty] = cellXY(...TARGET);
+    piece.cells.forEach(([dy, dx]) => {
+      const sx0 = trayPos.x + dx * (trayPos.s + 6), sy0 = trayPos.y + dy * (trayPos.s + 6);
+      const ex = tx + dx * (CELL + GAP), ey = ty + dy * (CELL + GAP);
+      const s = lerp(trayPos.s, CELL, p), x = lerp(sx0, ex, p), y = lerp(sy0, ey, p) - Math.sin(p * Math.PI) * 220;
+      const sq = 1 - Math.sin(land * Math.PI) * 0.12;
+      const isClrGlow = T > T_CLR ? seg(T, T_CLR, T_CLR + 0.5) * 0.5 : 0;
+      c.save(); c.translate(x + s / 2, y + s / 2); c.scale(1 / sq, sq); block(c, -s / 2, -s / 2, s, piece.col, 1, 0.6 + isClrGlow); c.restore();
+    });
+  }
+  // patlama parçacıkları
+  if (T >= T_CLR + 0.45 && T < T_CLR + 2.6) {
+    const pt = T - (T_CLR + 0.45);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const cells = []; for (let x = 0; x < N; x++) { cells.push([6, x]); cells.push([7, x]); } for (let y = 0; y < 6; y++) cells.push([y, 4]);
+    cells.forEach(([y, x], k) => {
+      const v = BOARD[y][x] >= 0 ? BOARD[y][x] : piece.col; const [px, py] = cellXY(y, x); const cx = px + CELL / 2, cy = py + CELL / 2;
+      for (let i = 0; i < 9; i++) { const a = hn(k * 13 + i) * 6.283, sp = 300 + hn(k * 7 + i) * 700; const x2 = cx + Math.cos(a) * sp * pt, y2 = cy + Math.sin(a) * sp * pt + 900 * pt * pt; const al = clamp(1 - pt / 1.6); c.fillStyle = COLS[v][0]; c.globalAlpha = al; c.beginPath(); c.roundRect(x2 - 9, y2 - 9, 18, 18, 4); c.fill(); }
+      glow(c, cx, cy, 110 * (1 - clamp(pt / 0.4)), 'rgba(255,240,255,A)', 0.13);
+    });
+    c.restore();
+    // halka
+    const rp = clamp(pt / 0.8); c.strokeStyle = `rgba(255,255,255,${1 - rp})`; c.lineWidth = 10 * (1 - rp); c.beginPath(); c.arc(BX + BS / 2, BY + BS * 0.75, 100 + rp * 700, 0, 6.283); c.stroke();
+  }
+  c.restore();
+  // tepsi + parçalar
+  drawTray(c, T);
+  // geri sayım çubuğu
+  if (T > T_CD0 - 0.3 && T < T_ANS + 0.4) {
+    const a = seg(T, T_CD0 - 0.3, T_CD0) * (1 - seg(T, T_ANS, T_ANS + 0.4));
+    const prog = 1 - seg(T, T_CD0, T_CD1), n = Math.max(1, Math.ceil(5 * prog));
+    const y = BY + BS + 58; c.save(); c.globalAlpha = a;
+    rr(c, BX, y - 12, BS, 24, 12); c.fillStyle = 'rgba(255,255,255,0.12)'; c.fill();
+    const g = c.createLinearGradient(BX, 0, BX + BS, 0); g.addColorStop(0, '#5ff0ff'); g.addColorStop(1, prog < 0.35 ? '#ff2fa6' : '#a8ff6e');
+    rr(c, BX, y - 12, BS * prog, 24, 12); c.fillStyle = g; c.shadowColor = '#5ff0ff'; c.shadowBlur = 20; c.fill(); c.restore();
+    const pulse = 1 + 0.25 * Math.max(0, 1 - frac((T - T_CD0)) * 3);
+    if (T >= T_CD0 && T < T_CD1) txt(c, String(n), W / 2, BY + BS / 2, 300, { alpha: 0.22 * a, scale: pulse, color: '#ffffff' });
+  }
+  // skor
+  const score = T < T_CLR + 0.5 ? 1240 : Math.round(1240 + 360 * easeOut(seg(T, T_CLR + 0.5, T_CLR + 1.4)));
+  txt(c, 'SKOR', BX + BS - 130, BY - 30, 24, { align: 'right', font: UI, weight: '800', color: 'rgba(200,190,255,0.8)', alpha: seg(T, 0.3, 0.8), spacing: 4 });
+  txt(c, String(score), BX + BS - 10, BY - 30, 38, { align: 'right', color: '#fff', alpha: seg(T, 0.3, 0.8), glow: '#8a5cff', blur: 16 });
+  // üst başlık
+  const ha = seg(T, 0.1, 0.5) * (1 - seg(T, T_SUM - 0.3, T_SUM));
+  if (ha > 0) {
+    brain(c, 150, 335, 1.25, T);
+    txt(c, 'BU HAMLEYİ', W / 2 + 40, 305, 66, { alpha: ha, grad: ['#ffffff', '#c3a1ff'], stroke: 'rgba(20,0,60,0.9)', sw: 12 });
+    txt(c, 'BULABİLİR MİSİN?', W / 2 + 40, 385, 66, { alpha: ha, grad: ['#5ff0ff', '#ff7ad0'], stroke: 'rgba(20,0,60,0.9)', sw: 12 });
+  }
+  // alt yönerge
+  const ia = seg(T, T_TRAY + 0.2, T_TRAY + 0.6) * (1 - seg(T, T_ANS - 0.2, T_ANS));
+  if (ia > 0) txt(c, 'Tek hamlede 3 sıra temizle!', W / 2, 1630, 44, { alpha: ia, font: UI, weight: '800', color: '#ffe14a', stroke: 'rgba(20,0,60,0.9)', sw: 8 });
+  const ca = seg(T, 3.6, 4.0) * (1 - seg(T, T_ANS - 0.2, T_ANS));
+  if (ca > 0) { txt(c, 'Cevabını yoruma yaz:  A,  B  ya da  C ?', W / 2, 1700, 38, { alpha: ca, font: UI, weight: '700', color: '#ffffff', stroke: 'rgba(20,0,60,0.9)', sw: 7 }); }
+  // CEVAP etiketi
+  const aa = seg(T, T_ANS, T_ANS + 0.25) * (1 - seg(T, T_CLR + 0.4, T_CLR + 0.7));
+  if (aa > 0) txt(c, 'CEVAP: B', W / 2, 1640, 76, { alpha: aa, scale: easeOutBack(seg(T, T_ANS, T_ANS + 0.35)), grad: ['#a8ff6e', '#5ff0ff'], stroke: 'rgba(10,0,40,0.95)', sw: 14, glow: '#56e02a', blur: 30 });
+  // COMBO
+  const cp = seg(T, T_CLR + 0.5, T_CLR + 0.8), cf = 1 - seg(T, T_SUM - 0.4, T_SUM);
+  if (cp > 0 && cf > 0) {
+    txt(c, '3 SIRA!', W / 2, BY + BS / 2 - 90, 120, { scale: easeOutBack(cp) * (1 + 0.04 * Math.sin(T * 10)), alpha: cf, grad: ['#fff07a', '#ffa020'], stroke: 'rgba(60,10,0,0.95)', sw: 16, glow: '#ffa020', blur: 40, rot: -0.06 });
+    txt(c, 'COMBO x3', W / 2, BY + BS / 2 + 50, 92, { scale: easeOutBack(seg(T, T_CLR + 0.7, T_CLR + 1.0)), alpha: cf, grad: ['#ff7ad0', '#c3a1ff'], stroke: 'rgba(40,0,40,0.95)', sw: 14, glow: '#ff2fa6', blur: 40, rot: 0.04 });
+    txt(c, '+360', W / 2, BY + BS / 2 + 170, 64, { alpha: cf * seg(T, T_CLR + 0.9, T_CLR + 1.1), color: '#a8ff6e', stroke: 'rgba(0,30,0,0.9)', sw: 10 });
+  }
+  // konfeti
+  if (T > T_CLR + 0.5 && T < T_SUM + 1) { for (let i = 0; i < 70; i++) { const st = T_CLR + 0.5, pt = T - st; const x = W / 2 + (hn(i) - 0.5) * 1100 * Math.min(1, pt * 2), y = 300 + (hn(i * 3) * -400) + pt * (350 + hn(i * 5) * 300); c.save(); c.translate(x, y); c.rotate(pt * (4 + hn(i) * 6)); c.fillStyle = COLS[i % 6][0]; c.globalAlpha = clamp(1.6 - pt * 0.5); c.fillRect(-8, -4, 16, 8); c.restore(); } }
+  // özet kartı
+  const sa = seg(T, T_SUM, T_SUM + 0.4) * (1 - seg(T, T_END - 0.3, T_END));
+  if (sa > 0) {
+    c.save(); c.globalAlpha = sa; rr(c, 110, 560, 860, 640, 40); c.fillStyle = 'rgba(12,8,40,0.88)'; c.fill(); c.strokeStyle = 'rgba(160,140,255,0.6)'; c.lineWidth = 3; c.stroke(); c.restore();
+    txt(c, 'NEDEN B?', W / 2, 650, 64, { alpha: sa, grad: ['#ffffff', '#c3a1ff'] });
+    const rows = [['A', 0, '1 sıra temizler', false, 0.15], ['C', 2, '2 sıra temizler', false, 0.45], ['B', 1, '3 sıra birden!', true, 0.75]];
+    rows.forEach(([id, pi, label, ok, d], i) => {
+      const ra = sa * seg(T, T_SUM + d, T_SUM + d + 0.3), y = 790 + i * 130;
+      const pc = PIECES[pi]; pc.cells.forEach(([dy, dx]) => { const s = 40; c.save(); c.globalAlpha = ra; block(c, 200 + dx * 44, y - 40 + dy * 44, s, pc.col); c.restore(); });
+      txt(c, id, 330, y, 56, { alpha: ra, color: '#fff' });
+      txt(c, label, 400, y, 46, { alpha: ra, align: 'left', font: UI, weight: '800', color: ok ? '#a8ff6e' : '#ffffff' });
+      c.save(); c.globalAlpha = ra; check(c, 880, y, 1.1, ok); c.restore();
+    });
+    txt(c, 'Doğru bildin mi?', W / 2, 1140, 44, { alpha: sa * seg(T, T_SUM + 1.2, T_SUM + 1.6), font: UI, weight: '800', color: '#ffe14a' });
+  }
+  // kapanış
+  const ea = seg(T, T_END, T_END + 0.4);
+  if (ea > 0) {
+    c.fillStyle = `rgba(6,4,22,${0.85 * ea})`; c.fillRect(0, 0, W, H);
+    txt(c, 'Yarın daha zoru geliyor', W / 2, 700, 62, { alpha: ea, grad: ['#ffffff', '#ff7ad0'] });
+    // alev simgesi
+    c.save(); c.globalAlpha = ea; c.translate(W / 2, 820); const fl = 1 + 0.08 * Math.sin(T * 12); c.scale(fl, fl); c.fillStyle = '#ffa020'; c.beginPath(); c.moveTo(0, -60); c.quadraticCurveTo(46, -10, 30, 30); c.quadraticCurveTo(0, 60, -30, 30); c.quadraticCurveTo(-46, -10, 0, -60); c.fill(); c.fillStyle = '#fff07a'; c.beginPath(); c.moveTo(0, -20); c.quadraticCurveTo(22, 10, 12, 30); c.quadraticCurveTo(0, 44, -12, 30); c.quadraticCurveTo(-22, 10, 0, -20); c.fill(); c.restore();
+    const pp = easeOutBack(seg(T, T_END + 0.3, T_END + 0.8));
+    c.save(); c.globalAlpha = clamp(pp); c.translate(W / 2, 980); c.scale(pp, pp); const bg = c.createLinearGradient(-240, 0, 240, 0); bg.addColorStop(0, '#5ff0ff'); bg.addColorStop(1, '#ff7ad0'); c.fillStyle = bg; c.shadowColor = '#ff2fa6'; c.shadowBlur = 40; c.beginPath(); c.roundRect(-240, -64, 480, 128, 64); c.fill(); c.restore();
+    txt(c, 'TAKİP ET', W / 2, 982, 64, { alpha: clamp(pp), color: '#140a30' });
+    txt(c, 'Skorunu yorumlara yaz', W / 2, 1120, 40, { alpha: seg(T, T_END + 0.8, T_END + 1.2), font: UI, weight: '700', color: 'rgba(255,255,255,0.85)' });
+    // marka
+    const ba = seg(T, T_END + 1.0, T_END + 1.4);
+    [[0, 'B'], [1, 'L']].forEach(([i, l]) => { c.save(); c.globalAlpha = ba; block(c, W / 2 - 200 + i * 62, 1258, 54, i === 0 ? 0 : 1); c.restore(); txt(c, l, W / 2 - 173 + i * 62, 1286, 34, { alpha: ba, color: '#0a0620' }); });
+    txt(c, 'BlockLuma', W / 2 + 20, 1286, 50, { alpha: ba, align: 'left', grad: ['#5ff0ff', '#c3a1ff'] });
+    txt(c, 'bulmacaları  •  link profilde', W / 2, 1360, 32, { alpha: ba, font: UI, weight: '600', color: 'rgba(200,190,255,0.8)' });
+  }
+}
+function trayCell(i) { const slotW = 260, gap = 40, x0 = (W - (slotW * 3 + gap * 2)) / 2, sx = x0 + i * (slotW + gap); const pc = PIECES[i]; const s = 64; const w = (Math.max(...pc.cells.map(c => c[1])) + 1) * (s + 6) - 6, h = (Math.max(...pc.cells.map(c => c[0])) + 1) * (s + 6) - 6; return { x: sx + (slotW - w) / 2, y: 1385 + (190 - h) / 2, s, sx, slotW }; }
+function drawTray(c, T) {
+  if (T < T_TRAY) return; const p = easeOutBack(seg(T, T_TRAY, T_TRAY + 0.5)); if (p <= 0.001) return;
+  const fade = 1 - seg(T, T_SUM - 0.3, T_SUM); if (fade <= 0) return;
+  PIECES.forEach((pc, i) => {
+    const tc = trayCell(i), dim = T > T_ANS ? (i === 1 ? 1 : 1 - 0.75 * seg(T, T_ANS, T_ANS + 0.3)) : 1;
+    const a = fade * clamp(p) * dim, oy = (1 - p) * 300;
+    c.save(); c.globalAlpha = a; c.translate(0, oy);
+    rr(c, tc.sx, 1385, tc.slotW, 190, 30); c.fillStyle = i === 1 && T > T_ANS ? 'rgba(86,224,42,0.18)' : 'rgba(40,30,100,0.5)'; c.fill();
+    c.strokeStyle = i === 1 && T > T_ANS ? 'rgba(168,255,110,0.9)' : 'rgba(160,140,255,0.4)'; c.lineWidth = i === 1 && T > T_ANS ? 5 : 3; c.stroke();
+    c.restore();
+    txt(c, pc.id, tc.sx + 34, 1385 + oy + 34, 40, { alpha: a, color: '#fff', glow: '#8a5cff', blur: 12 });
+    if (!(i === 1 && T >= T_FLY0)) { const bob = Math.sin(T * 2.2 + i) * 6; pc.cells.forEach(([dy, dx]) => { c.save(); c.globalAlpha = a; block(c, tc.x + dx * (tc.s + 6), tc.y + dy * (tc.s + 6) + oy + bob, tc.s, pc.col, 1, i === 1 && T > T_ANS ? 0.8 : 0); c.restore(); }); }
+  });
+}
+window.DURATION = DUR; window.SCENES_T = [[0, 6.0], [6.0, 12.0], [12.0, DUR]];
+function render(T) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+  ctx.save(); scene(ctx, T); ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  bloom(0.35, 0.8);
+  ctx.globalAlpha = 0.035; ctx.fillStyle = GRAIN[Math.floor(T * 12) % 4]; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  if (T > DUR - 0.3) { ctx.fillStyle = `rgba(0,0,0,${seg(T, DUR - 0.3, DUR)})`; ctx.fillRect(0, 0, W, H); }
+}
+window.render = render;
+window.frameJPEG = (t, q) => { render(t); return cv.toDataURL('image/jpeg', q); };
+window.ready = document.fonts.load('80px "Archivo Black"').then(() => document.fonts.load('800 40px "Fira Sans"')).then(() => document.fonts.ready).then(() => { render(0); return true; });
+</script>
+</body></html>

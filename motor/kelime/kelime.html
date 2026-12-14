@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:"SB";src:url(fonts/InterDisplay-Black.otf)}
+@font-face{font-family:"SBB";src:url(fonts/InterDisplay-Bold.otf)}
+@font-face{font-family:"SM";src:url(fonts/JetBrainsMono-Bold.ttf)}
+html,body{margin:0;background:#000}canvas{display:block}
+</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script src="kelime_data.js"></script>
+<script src="kelime_zaman.js"></script>
+<script src="kit.js"></script>
+<script src="kelime_kit.js"></script>
+<script src="bg.js"></script>
+<script src="bg2.js"></script>
+<script src="bg3.js"></script>
+<script src="bg4.js"></script>
+<script>{ const e = +(new URLSearchParams(location.search).get('ep') || 45); document.write(`<script src="ep${e}.js"><\/script>`); }</script>
+<script>
+// ===== "Kelimeyle Çözüldü" (Solitaire Hesap 2, B45+): çekimler (epNN.js) + 1-2 kelime altyazı + 2 sn boşluk + 6 sn Solitaire reklam kartı =====
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const Q = new URLSearchParams(location.search), EP = +(Q.get('ep') || 45), D = KD[EP];
+const VOFF = 0.25;
+if (!Q.has('tahmin') && window.KD_T && KD_T[EP]) D.caps.forEach((k, i) => { k[0] = KD_T[EP].t[i][0]; k[1] = KD_T[EP].t[i][1]; });   // gerçek ses zamanları
+(function timing() {   // MP3 zamanları yoksa tahmini (≈14,5 harf/sn)
+  let t = 0;
+  D.caps.forEach((k, i) => {
+    if (k[0] == null) { const str = k[2].replace(/\*/g, '').replace(/1944/g, 'bin dokuz yüz kırk dört'); const n = (str.match(/[aeıioöuüAEIİOÖUÜ]/g) || []).length; const d = Math.max(0.55, n / 5.3); const gap = i && D.caps[i - 1][3] !== k[3] ? 0.14 : 0.07; k[0] = t + (i ? gap : 0); k[1] = k[0] + d; }   // tahmini: ~5,3 hece/sn, boşluklar kesilmiş
+    t = k[1];
+  });
+})();
+const BT = D.caps.map(k => k[0] + VOFF), BE = D.caps.map(k => k[1] + VOFF);
+const T_END = BE[BE.length - 1] + 0.4, T_AD = T_END + 1.6, AD_LEN = +(Q.get('adlen') || Math.max(6, window.KD_T && KD_T[EP] && !Q.has('tahmin') ? KD_T[EP].ad + 0.6 : 6)), DUR = T_AD + AD_LEN;   // taha: son kelime → reklam ~2 sn, kart 6 sn
+const SHOTS = []; D.caps.forEach((k, i) => { if (!SHOTS.length || SHOTS[SHOTS.length - 1].id !== k[3]) SHOTS.push({ id: k[3], b: [i], t0: i ? BT[i] - 0.1 : 0 }); else SHOTS[SHOTS.length - 1].b.push(i); });
+SHOTS.forEach((s, i) => { s.t1 = i < SHOTS.length - 1 ? SHOTS[i + 1].t0 : T_AD; s.d = s.t1 - s.t0; s.bt = s.b.map(j => BT[j] - s.t0); });
+// Kayıttan alınan kelime başlangıçları, yoksa harf uzunluğuna göre tahmin
+const WORDS = []; D.caps.forEach((k, i) => {
+  const ws = k[2].split(/\s+/).map(w => ({ w: w.replace(/\*/g, ''), hl: /\*/.test(w) || (i > 0 && false) }));
+  let hlOn = false; k[2].split(/\s+/).forEach((w, j) => { if (w.startsWith('*')) hlOn = true; ws[j].hl = hlOn; if (w.replace(/[.,:?!"]+$/, '').endsWith('*')) hlOn = false; });
+  const tot = ws.reduce((a, w) => a + w.w.length + 2, 0); let acc = 0;
+  const cues = !Q.has('tahmin') && window.KD_T?.[EP]?.words?.[i];
+  ws.forEach((w, j) => {
+    const L = w.w.length + 2, synced = cues?.length === ws.length;
+    const t0 = synced ? VOFF + cues[j] : BT[i] + (BE[i] - BT[i]) * acc / tot;
+    const t1 = synced ? (j + 1 < ws.length ? VOFF + cues[j + 1] : BE[i]) : BT[i] + (BE[i] - BT[i]) * (acc + L) / tot;
+    WORDS.push({ ...w, t0, t1, ci: i }); acc += L;
+  });
+});
+function caption(c, T) {
+  if (T >= T_AD - 0.05) return;
+  let k = -1; for (let i = 0; i < WORDS.length; i++) if (T >= WORDS[i].t0 - 0.03) k = i;
+  if (k < 0) return; const Wd = WORDS[k]; if (T > BE[Wd.ci] + 0.35) return;
+  const p = easeOutBack(seg(T, Wd.t0 - 0.03, Wd.t0 + 0.1)), s = Wd.w.replace(/["]/g, '').toLocaleUpperCase('tr-TR');
+  const sh = SHOTS.find(x => x.b.includes(Wd.ci)), y = (SC_CAPY[sh.id] || 1270);
+  c.save(); c.font = `112px ${BIG}`; const tw = c.measureText(s).width, sc = Math.min(1, 940 / tw);
+  c.translate(W / 2, y); c.scale(sc * lerp(0.7, 1, p), sc * lerp(0.7, 1, p));
+  txt(c, s, 0, 0, 112, { color: Wd.hl ? '#FFC53D' : '#FFFFFF', stroke: '#0B0B0F', sw: 20 });
+  c.restore();
+}
+// ---------- reklam: Solitaire mağaza kartı (6 sn) ----------
+const CTAIMG = ['kelimeleri_eslestir', 'kartlari_birlestir', 'kategori_kilidi'].map(n => { const i = new Image(); i.src = `img/${n}.jpg`; return i; });
+function adCard(c, T) {
+  const t0 = T_AD, ea = seg(T, t0 - 0.05, t0 + 0.35); if (ea <= 0) return;
+  c.save(); c.globalAlpha = ea; c.fillStyle = '#120a05'; c.fillRect(0, 0, W, H);
+  const L = DUR - t0, n = CTAIMG.length, per = L / n;
+  for (let k = 0; k < n; k++) { const a = seg(T, t0 + k * per - 0.35, t0 + k * per + 0.05) * (k === n - 1 ? 1 : 1 - seg(T, t0 + (k + 1) * per - 0.35, t0 + (k + 1) * per + 0.05)); if (a <= 0 || !CTAIMG[k].width) continue;
+    const img = CTAIMG[k], base = EP >= 75 ? Math.max((W+4)/img.width, (H+4)/img.height) : W/img.width;
+    const sc = base*(1 + .06*clamp((T-t0-k*per)/per)), h = img.height*sc;
+    const top = (EP >= 75 ? -2 : 40) - (sc-base)*img.height*.3;
+    c.save(); c.globalAlpha *= a; c.drawImage(img, (W-img.width*sc)/2, top, img.width*sc, h); c.restore(); }
+  const g = c.createLinearGradient(0, 1250, 0, H); g.addColorStop(0, 'rgba(18,10,5,0)'); g.addColorStop(0.35, 'rgba(18,10,5,0.88)'); g.addColorStop(1, 'rgba(18,10,5,0.96)'); c.fillStyle = g; c.fillRect(0, 1250, W, H - 1250);
+  const p1 = easeOutBack(seg(T, t0 + 0.3, t0 + 0.8)); txt(c, 'ŞİMDİ YAYINDA', W / 2, 1490, 44, { alpha: clamp(p1), scale: p1, font: BOLD, color: '#FFD36A' });
+  txt(c, 'Solitaire', W / 2, 1570, 84, { alpha: seg(T, t0 + 0.5, t0 + 0.9), color: '#FBF0DE', stroke: '#3B2A1E', sw: 12 });
+  txt(c, 'Kelime Eşleştirme Bulmacası', W / 2, 1650, 52, { font: BOLD, alpha: seg(T, t0 + 0.6, t0 + 1.0), color: '#FBF0DE', stroke: '#3B2A1E', sw: 8 });
+  const pp = easeOutBack(seg(T, t0 + 1.0, t0 + 1.5)) * (1 + 0.04 * Math.sin(T * 6)); if (pp > 0) { c.save(); c.translate(W / 2, 1770); c.scale(pp, pp); const bg = c.createLinearGradient(0, -50, 0, 50); bg.addColorStop(0, '#F6E2B0'); bg.addColorStop(1, '#D3A95E'); c.fillStyle = bg; c.shadowColor = 'rgba(255,190,90,0.7)'; c.shadowBlur = 36; rr(c, -330, -52, 660, 104, 52); c.fill(); c.shadowColor = 'transparent';
+  txt(c, 'Biyografideki linkten indir', 0, 2, 42, { font: BOLD, color: '#3B2A1E' }); c.restore(); }
+  c.restore();
+}
+// ---------- kare ----------
+function grain(c, T) { c.save(); c.globalAlpha = 0.05; const f = Math.floor(T * 24); for (let i = 0; i < 260; i++) { c.fillStyle = hsh(i + f * 13) > 0.5 ? '#fff' : '#000'; c.fillRect(hsh(i * 3 + f) * W, hsh(i * 7 + f * 3) * H, 3, 3); } c.restore(); }
+function render(T) {
+  const c = ctx; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.filter = 'none';
+  if (T < T_AD + 0.5) {
+    const k = SHOTS.findIndex(s => T >= s.t0 && T < s.t1), s = SHOTS[k < 0 ? SHOTS.length - 1 : k], lt = T - s.t0;
+    const punch = k > 0 ? 1 + 0.07 * (1 - easeOut(seg(lt, 0, 0.32))) : 1;
+    c.save(); c.translate(W / 2, H / 2); c.scale(punch, punch); c.translate(-W / 2, -H / 2);
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    (SC[s.id] || SC._missing)(c, lt, s, T); c.restore();
+    vignette(c, 0.42); grain(c, T);
+    const fl = k > 0 ? 1 - seg(lt, 0, 0.1) : 0; if (fl > 0) { c.fillStyle = `rgba(255,255,255,${0.22 * fl})`; c.fillRect(0, 0, W, H); }
+    caption(c, T);
+  }
+  adCard(c, T);
+  if (T > DUR - 0.3) { c.fillStyle = `rgba(0,0,0,${seg(T, DUR - 0.3, DUR)})`; c.fillRect(0, 0, W, H); }
+}
+window.DURATION = DUR; window.T_AD = T_AD; window.T_END = T_END;
+window.CAPS_T = D.caps.map((k, i) => [BT[i], BE[i], k[3]]);
+window.SHOTS_T = SHOTS.map(s => [s.id, s.t0, s.t1]);
+window.SCENES_T = (() => { const n = 4, a = []; for (let i = 0; i < n; i++) a.push([+(DUR * i / n).toFixed(3), +(DUR * (i + 1) / n).toFixed(3)]); return a; })();
+window.render = render;
+window.frameJPEG = (t, q) => { render(t); return cv.toDataURL('image/jpeg', q); };
+window.ready = Promise.all([...CTAIMG.map(i => i.decode().catch(() => 0)), document.fonts.load(`80px ${BIG}`), document.fonts.load(`40px ${BOLD}`), document.fonts.load(`40px ${MONO}`)]).then(() => document.fonts.ready).then(() => { render(0); return true; });
+</script>
+</body></html>

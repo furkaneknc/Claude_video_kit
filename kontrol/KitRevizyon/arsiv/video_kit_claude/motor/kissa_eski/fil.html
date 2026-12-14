@@ -1,0 +1,326 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+</head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="../../engine/core.js"></script>
+<script src="../../engine/fx.js"></script>
+<script src="../../engine/art.js"></script>
+<script>
+// ============================================================
+//  KISSA VAKTİ • BÖLÜM 3 — Fil Vakası: Ebabil Kuşları
+// ============================================================
+const EBREHE_HEAD = { skin: 'habes', beard: 'short', beardCol: '#140a06', headwear: 'crown', brow: 0.8, iris: '#2a160a' };
+const EBREHE_BUST = { armor: true, cloak: ['#d8333a', '#9a101a', '#3e0509'], fur: '#5a4030', brooch: true, trim: '#e5b553' };
+function ebreheRider(c, x, y, s, t, o = {}) {
+  bust(c, x, y + 26 * s, s * 0.95, { ...EBREHE_BUST, t, face: o.face || 1 });
+  head(c, x, y, s, { ...EBREHE_HEAD, t, blink: o.blink || 0, look: o.look || 0, face: o.face || 1, brow: o.brow ?? 0.8, mouth: o.mouth || 0 });
+}
+function blinkAt(lt, times) { let b = 0; times.forEach(tt => { b = Math.max(b, 1 - Math.abs(lt - tt) / 0.09); }); return clamp(b); }
+function dawnSky(c, k = 1) {
+  skyGrad(c, [[0, '#24315e'], [0.28, '#6a4a78'], [0.46, '#d96f5e'], [0.58, '#f8b062'], [0.64, '#ffd28a']]);
+}
+function dust(c, x, y, w, h, t, a = 0.35, col = '200,150,100') {
+  for (let i = 0; i < 9; i++) { const px = x + (hn(i) - 0.5) * w + Math.sin(t * 0.4 + i) * 30, py = y + (hn(i * 3) - 0.5) * h, r = 120 + hn(i * 5) * 160; const g = c.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(px - r, py - r, r * 2, r * 2); }
+}
+
+// ============================================================
+//  SAHNE 1 — Ordu yürüyor (T 0 – 5.75)
+// ============================================================
+function armyBackdrop(c, lt, o = {}) {
+  dawnSky(c);
+  glow(c, 860, 1080, 900, 'rgba(255,190,110,A)', 0.55);
+  c.fillStyle = '#fff1c8'; c.beginPath(); c.arc(860, 1090, 95, 0, 6.283); c.fill();
+  cloud(c, 260 + lt * 6, 420, 1.1, '#8a5a7a', 'rgba(255,170,130,0.55)', 3);
+  cloud(c, 820 - lt * 4, 300, 0.9, '#7a4f78', 'rgba(255,160,130,0.5)', 7);
+  cloud(c, 540 + lt * 3, 650, 1.4, '#b56a6e', 'rgba(255,195,140,0.6)', 11);
+  godRays(c, 860, 1090, 1800, -Math.PI * 0.62, 1.6, 20, lt, 'rgba(255,215,160,A)', 0.1, 3);
+  mountains(c, 1120, 260, 5, ['#8a5a6e', '#a86a5a'], -400, W + 400, 'rgba(255,190,140,0.6)');
+  mountains(c, 1190, 180, 9, ['#6e3f4a', '#8a4e3e'], -400, W + 400, 'rgba(255,170,120,0.5)');
+  // ova
+  const gp = () => P(c, [-400, 1180, W + 400, 1180, W + 400, 2400, -400, 2400]);
+  shade(c, gp, 0, 1180, 0, 1920, [[0, '#d99a5a'], [0.4, '#b9733e'], [1, '#6a3a1c']]);
+  texture(c, gp, TEX.blot, 0.25);
+  c.strokeStyle = 'rgba(120,60,25,0.25)'; c.lineWidth = 3; for (let i = 0; i < 18; i++) { const y = 1200 + i * i * 2.4; c.beginPath(); c.moveTo(-400, y); c.bezierCurveTo(200, y - 12, 700, y + 14, W + 400, y - 4); c.stroke(); }
+}
+function scene1(c, lt) {
+  const z = lerp(1.0, 1.08, ease(seg(lt, 0, 5.75)));
+  c.save(); cam(c, 540, 1100, z);
+  armyBackdrop(c, lt);
+  dust(c, 700, 1230, 900, 120, lt, 0.3);
+  // uzak askerler + filler
+  for (let row = 0; row < 3; row++) {
+    const y = 1235 + row * 30, s = 0.13 + row * 0.03;
+    for (let i = 0; i < 22; i++) { const x = 1300 - i * 62 - lt * (14 + row * 4) + (row % 2) * 30; if (x < -100 || x > 1250) continue; soldier(c, x, y, s, { t: lt, ph: i, flag: i % 5 === 0 ? '#c9302c' : null, shield: row > 0 }); }
+  }
+  elephant(c, 980 - lt * 16, 1262, 0.19, { t: lt, rider: null });
+  elephant(c, 700 - lt * 18, 1290, 0.23, { t: lt + 1 });
+  dust(c, 500, 1380, 1200, 140, lt + 3, 0.25);
+  // orta sıra askerler
+  for (let i = 0; i < 12; i++) { const x = 1250 - i * 120 - lt * 32; soldier(c, x, 1450 + (i % 2) * 14, 0.4, { t: lt, ph: i * 1.3, flag: i % 3 === 0 ? '#e8b64e' : null }); }
+  // yakın büyük fil (sağdan girer)
+  elephant(c, 820 - lt * 40, 1640, 0.62, { t: lt + 2, rider: (cc, x, y) => ebreheRider(cc, x, y + 10, 0.42, lt, { blink: blinkAt(lt, [2.2]) }) });
+  dust(c, 540, 1800, 1400, 160, lt + 5, 0.3);
+  c.restore();
+  bloom(0.12);
+}
+
+// ============================================================
+//  SAHNE 2A — Ebrehe portresi (T 5.75 – 9.4)
+// ============================================================
+function scene2A(c, lt) {
+  dofLayer(9, cc => { cc.save(); cam(cc, 540, 1150, 1.25); armyBackdrop(cc, lt + 6); for (let i = 0; i < 10; i++) soldier(cc, 1200 - i * 130 - lt * 20, 1460, 0.5, { t: lt, ph: i, flag: i % 3 ? null : '#c9302c' }); elephant(cc, 300, 1500, 0.5, { t: lt }); cc.restore(); });
+  const z = lerp(1.0, 1.07, ease(seg(lt, 0, 3.65)));
+  c.save(); cam(c, 540, 1100, z);
+  bust(c, 560, 1170, 2.3, { ...EBREHE_BUST, t: lt });
+  head(c, 560, 1160, 2.35, { ...EBREHE_HEAD, t: lt, blink: blinkAt(lt, [1.6]), look: -0.4 + seg(lt, 2.2, 2.6) * 0.5, brow: 0.6 + 0.4 * seg(lt, 1.8, 2.4) });
+  c.restore();
+  lightLeak(lt, 'rgba(255,170,100,A)', 0.08);
+  bloom(0.18);
+  const ta = seg(lt, 0.2, 0.9) * (1 - seg(lt, 3.2, 3.6));
+  revealText(c, 'EBREHE', W / 2, 330, 104, seg(lt, 0.2, 0.9), { spacing: 14, color: '#fff2d6', alpha: ta, glow: 'rgba(60,10,10,0.95)', blur: 30, stroke: 'rgba(50,10,5,0.8)', sw: 8 });
+  spacedText(c, 'YEMEN VALİSİ', W / 2, 425, 38, { spacing: 12, color: GOLD, alpha: ta, weight: 'bold', glow: 'rgba(40,10,5,1)', blur: 14, stroke: 'rgba(40,10,5,0.85)', sw: 6 });
+}
+
+// ============================================================
+//  SAHNE 2B — Mahmud (T 9.4 – 13.85)
+// ============================================================
+function scene2B(c, lt) {
+  const z = lerp(1.12, 1.0, ease(seg(lt, 0, 4.45)));
+  c.save(); cam(c, 540, 1180, z);
+  armyBackdrop(c, lt + 10);
+  for (let i = 0; i < 16; i++) soldier(c, 1300 - i * 80 - lt * 20, 1300 + (i % 2) * 10, 0.2, { t: lt, ph: i, flag: i % 4 ? null : '#c9302c' });
+  dust(c, 540, 1340, 1300, 120, lt, 0.3);
+  elephant(c, 620 - lt * 12, 1560, 0.95, { t: lt, rider: (cc, x, y) => ebreheRider(cc, x, y + 10, 0.44, lt, { blink: blinkAt(lt, [2.6]) }) });
+  for (let i = 0; i < 5; i++) soldier(c, 1150 - i * 260 - lt * 50, 1820, 0.85, { t: lt, ph: i * 2, flag: i % 2 ? '#e8b64e' : null });
+  c.restore();
+  bloom(0.22);
+  const ta = seg(lt, 1.6, 2.4) * (1 - seg(lt, 4.0, 4.45));
+  revealText(c, 'MAHMUD', W / 2, 330, 110, seg(lt, 1.6, 2.4), { spacing: 16, color: '#fff2d6', alpha: ta, glow: 'rgba(60,10,10,0.95)', blur: 30, stroke: 'rgba(50,10,5,0.8)', sw: 8 });
+  spacedText(c, 'ORDUNUN DEV FİLİ', W / 2, 430, 36, { spacing: 10, color: GOLD, alpha: ta, weight: 'bold', glow: 'rgba(40,10,5,1)', blur: 14, stroke: 'rgba(40,10,5,0.85)', sw: 6 });
+}
+function scene2(c, lt) { if (lt < 3.65) scene2A(c, lt); else scene2B(c, lt - 3.65); }
+
+
+// ============================================================
+//  SAHNE 3 — Abdülmuttalib ve Ebrehe (T 13.85 – 24.6)
+// ============================================================
+const ABD_HEAD = { skin: 'arab', beard: 'long', beardCol: '#d9d2c6', beardHi: 'rgba(120,110,100,0.45)', browCol: '#cfc7ba', headwear: 'turban', hwCol: '#ece4d0', hwDark: '#a99c80', age: true, brow: -0.25, iris: '#3a2414' };
+const ABD_BODY = { robe: ['#f7f2e6', '#ddd3bc', '#958a72'], cloak: ['#8f5d34', '#5e3a1e', '#2a170a'], trim: '#d8a848', skin: 'arab' };
+function speak(lt, segs) { let m = 0; segs.forEach(([a, b]) => { if (lt > a && lt < b) m = 0.35 + 0.35 * Math.abs(Math.sin(lt * 17)) * (0.6 + 0.4 * Math.sin(lt * 5)); }); return m; }
+function tentInterior(c, lt) {
+  skyGrad(c, [[0, '#4a0d10'], [0.4, '#7a1c1c'], [1, '#2a0606']]);
+  for (let i = -3; i < 16; i++) { const x = i * 90; c.fillStyle = i % 2 ? 'rgba(230,170,70,0.18)' : 'rgba(0,0,0,0.15)'; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 90, 0); c.lineTo(x + 140, 1500); c.lineTo(x + 50, 1500); c.fill(); }
+  // tente açıklığı: dışarıda develer
+  c.save(); c.beginPath(); c.moveTo(380, 1450); c.lineTo(420, 700); c.quadraticCurveTo(540, 600, 660, 700); c.lineTo(700, 1450); c.closePath(); c.clip();
+  skyGrad(c, [[0, '#f0a868'], [0.5, '#ffd9a0'], [0.7, '#e8b07a']], 600, 1450);
+  mountains(c, 1150, 160, 41, ['#b07a5a', '#8a5a40']);
+  c.fillStyle = '#d9a46a'; c.fillRect(300, 1200, 500, 300);
+  for (let i = 0; i < 4; i++) camel(c, 470 + i * 70, 1290 + (i % 2) * 20, 0.28, { t: lt, face: i % 2 ? -1 : 1 });
+  c.restore();
+  c.strokeStyle = '#e1b04f'; c.lineWidth = 10; c.beginPath(); c.moveTo(380, 1450); c.lineTo(420, 700); c.quadraticCurveTo(540, 600, 660, 700); c.lineTo(700, 1450); c.stroke();
+  // halı zemin
+  const fl = () => P(c, [-200, 1450, W + 200, 1450, W + 200, 2200, -200, 2200]);
+  shade(c, fl, 0, 1450, 0, 1920, [[0, '#7a2a1a'], [1, '#3a0e08']]); texture(c, fl, TEX.fabric, 0.35);
+  c.save(); fl(); c.clip(); c.strokeStyle = 'rgba(230,180,90,0.45)'; c.lineWidth = 6; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(540, 1700, 200 + i * 90, 60 + i * 30, 0, 0, 6.283); c.stroke(); } c.restore();
+  // kandiller
+  [[180, 520], [900, 520]].forEach(([lx, ly], i) => { c.strokeStyle = '#2a1a0a'; c.lineWidth = 3; c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx, ly - 30); c.stroke(); shade(c, () => S(c, [lx - 30, ly - 30, lx + 30, ly - 30, lx + 20, ly + 10, lx - 20, ly + 10]), lx, ly - 30, lx, ly + 10, [[0, '#ffe39a'], [1, '#8a5a18']]); torchFlame(c, lx, ly - 34, 0.9, lt, i); });
+}
+function scene3A(c, lt) {
+  c.save(); cam(c, 540, 1080, lerp(1.0, 1.06, ease(seg(lt, 0, 5.1))));
+  tentInterior(c, lt);
+  // muhafızlar
+  person(c, 120, 1560, 0.62, { t: lt, robe: ['#c23b2e', '#8a1a12', '#3a0806'], sash: ['#e8b64e', '#8a5a18'], skin: 'habes', headOpts: { skin: 'habes', headwear: 'steel', beard: 'short', brow: 0.6 }, arms: { f1: -0.2, f2: -0.6 } });
+  // Ebrehe (sağda, sola bakar)
+  person(c, 830, 1600, 0.86, { t: lt, robe: ['#d8333a', '#9a101a', '#3e0509'], sash: ['#ffe39a', '#8a5a18'], cloak: ['#e8c56a', '#b8862e', '#5a3a10'], trim: '#fff0b8', skin: 'habes', headOpts: { ...EBREHE_HEAD, blink: blinkAt(lt, [2.4]), brow: 0.4, look: 0.2, mouth: 0 }, arms: { f1: -0.35, f2: -0.9 } });
+  // Abdülmuttalib (solda, sağa bakar)
+  person(c, 300, 1620, 0.86, { t: lt, ...ABD_BODY, face: -1, headOpts: { ...ABD_HEAD, blink: blinkAt(lt, [1.2, 4.2]), mouth: speak(lt, [[2.6, 4.6]]) }, arms: { f1: -0.25 - 0.35 * seg(lt, 2.4, 3.0), f2: -0.4 - 0.6 * seg(lt, 2.4, 3.0) } });
+  c.restore();
+  bloom(0.18);
+}
+function scene3B(c, lt) { // lt: 0..5.65 (T 18.95..24.6)
+  dofLayer(10, cc => { cc.save(); cam(cc, 540, 1080, 1.3); tentInterior(cc, lt + 5); person(cc, 860, 1650, 0.9, { t: lt, robe: ['#d8333a', '#9a101a', '#3e0509'], cloak: ['#e8c56a', '#b8862e', '#5a3a10'], skin: 'habes', headOpts: { ...EBREHE_HEAD } }); cc.restore(); });
+  const up = ease(seg(lt, 4.1, 4.9));
+  c.save(); cam(c, 540, 1100, lerp(1.0, 1.08, ease(seg(lt, 0, 5.65))));
+  bust(c, 500, 1190, 2.25, { ...ABD_BODY, t: lt, face: -1, robeLight: '#ece4d2', robe: '#d2c7ae', robeDark: '#857a62', cloak: ABD_BODY.cloak, trim: '#d8a848' });
+  head(c, 500, 1180, 2.3, { ...ABD_HEAD, face: -1, t: lt, blink: blinkAt(lt, [1.0, 3.6]), mouth: speak(lt, [[0.35, 1.9], [2.45, 3.95], [4.25, 5.3]]), tilt: -up * 0.09, look: -up * 0.3, brow: -0.25 - up * 0.2 });
+  c.restore();
+  // "Onu O korur" — yukarıdan nur
+  if (up > 0) { godRays(c, 160, -100, 2200, Math.PI * 0.32, 0.7, 14, lt, 'rgba(255,235,190,A)', 0.16 * up, 5); glow(c, 200, 100, 700, 'rgba(255,230,170,A)', 0.25 * up); motes(c, lt, 40, 7, 0, 0, W, 1200, 'rgba(255,230,170,A)', 2.5, 0.7 * up); }
+  bloom(0.06 + 0.12 * up);
+}
+function scene3(c, lt) { if (lt < 5.1) scene3A(c, lt); else scene3B(c, lt - 5.1); }
+
+// ============================================================
+//  SAHNE 4 — Ertesi sabah, fil diz çöker (T 24.6 – 30.75)
+// ============================================================
+function morningValley(c, lt, dark = 0) {
+  const k = dark;
+  skyGrad(c, [[0, k > 0 ? `rgb(${lerp(110, 20, k)},${lerp(160, 18, k)},${lerp(210, 30, k)})` : '#6ea0d2'], [0.35, `rgb(${lerp(190, 50, k)},${lerp(205, 40, k)},${lerp(215, 55, k)})`], [0.58, `rgb(${lerp(250, 90, k)},${lerp(220, 70, k)},${lerp(170, 70, k)})`]]);
+  if (k < 0.9) { glow(c, 820, 600, 600, 'rgba(255,240,200,A)', 0.4 * (1 - k)); c.globalAlpha = 1 - k; c.fillStyle = '#fffbe8'; c.beginPath(); c.arc(820, 600, 70, 0, 6.283); c.fill(); c.globalAlpha = 1; }
+  cloud(c, 250, 420, 1.0, `rgb(${lerp(240, 40, k)},${lerp(235, 38, k)},${lerp(230, 50, k)})`, `rgba(255,255,255,${0.7 * (1 - k)})`, 13);
+  cloud(c, 800, 330, 0.8, `rgb(${lerp(235, 35, k)},${lerp(230, 33, k)},${lerp(228, 45, k)})`, `rgba(255,255,255,${0.6 * (1 - k)})`, 17);
+  mountains(c, 1080, 260, 51, [`rgb(${lerp(170, 40, k)},${lerp(130, 32, k)},${lerp(110, 40, k)})`, `rgb(${lerp(140, 30, k)},${lerp(100, 25, k)},${lerp(80, 30, k)})`], -400, W + 400, `rgba(255,230,190,${0.5 * (1 - k)})`);
+  // uzakta Mekke ve Kâbe
+  stoneHouses(c, 30, 420, 1150, 0.32, 3);
+  kaabaArt(c, 210, 1158, 0.3, {});
+  stoneHouses(c, 260, 520, 1175, 0.38, 8);
+  mountains(c, 1180, 140, 57, [`rgb(${lerp(150, 35, k)},${lerp(110, 28, k)},${lerp(80, 30, k)})`, `rgb(${lerp(120, 25, k)},${lerp(85, 20, k)},${lerp(60, 25, k)})`], 500, W + 400);
+  const gp = () => P(c, [-400, 1190, W + 400, 1190, W + 400, 2400, -400, 2400]);
+  shade(c, gp, 0, 1190, 0, 1920, [[0, `rgb(${lerp(220, 60, k)},${lerp(170, 45, k)},${lerp(110, 35, k)})`], [1, `rgb(${lerp(110, 25, k)},${lerp(70, 18, k)},${lerp(35, 14, k)})`]]);
+  texture(c, gp, TEX.blot, 0.25);
+}
+function scene4(c, lt) {
+  const kneel = ease(seg(lt, 3.5, 4.6)), walk = 1 - seg(lt, 2.4, 3.2);
+  const [sx, sy] = shake(lt, 4.5, 0.6, 16);
+  c.save(); cam(c, 540, 1180, lerp(1.0, 1.1, ease(seg(lt, 0, 6.15))), sx, sy);
+  morningValley(c, lt);
+  for (let i = 0; i < 18; i++) soldier(c, 1250 - i * 80 - Math.min(lt, 2.8) * 20, 1290 + (i % 2) * 12, 0.22, { t: lt, ph: i, walk, flag: i % 4 ? null : '#c9302c' });
+  dust(c, 540, 1350, 1300, 100, lt, 0.25);
+  const ex = 640 - Math.min(lt, 2.8) * 26 * (1 - seg(lt, 2.2, 2.8) * 0.5);
+  elephant(c, ex, 1600, 0.92, { t: lt, walk, kneel, trunkUp: -0.3 * kneel, rider: (cc, x, y) => ebreheRider(cc, x, y + 10, 0.44, lt, { blink: blinkAt(lt, [1.2]), brow: 0.8 + 0.3 * kneel, mouth: kneel > 0.5 ? speak(lt, [[4.8, 6.1]]) : 0, look: kneel * 0.6 }) });
+  if (kneel > 0) { c.globalAlpha = kneel * (1 - seg(lt, 4.6, 6)); dust(c, ex - 200, 1590, 500, 60, lt, 0.5); c.globalAlpha = 1; }
+  for (let i = 0; i < 4; i++) soldier(c, 1150 - i * 300 - Math.min(lt, 2.8) * 50, 1830, 0.85, { t: lt, ph: i * 2, walk, flag: i % 2 ? '#e8b64e' : null });
+  c.restore();
+  bloom(0.16);
+}
+
+// ============================================================
+//  SAHNE 5 — Gökyüzü kararır, Ebabil kuşları (T 30.75 – 39.2)
+// ============================================================
+function flock(c, cx, cy, w, h, n, t, seed, s, col) {
+  c.save(); c.strokeStyle = col; c.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const x = cx + (hn(i + seed) - 0.5) * w + Math.sin(t * 0.8 + i) * 20, y = cy + (hn(i * 3 + seed) - 0.5) * h + Math.cos(t * 1.1 + i) * 12; const f = Math.sin(t * 12 + i) * 0.7, sz = s * (0.6 + hn(i * 5 + seed) * 0.7); c.lineWidth = 2.4 * sz; c.beginPath(); c.moveTo(x - 10 * sz, y - 5 * f * sz - 2 * sz); c.quadraticCurveTo(x - 4 * sz, y - 2 * sz, x, y); c.quadraticCurveTo(x + 4 * sz, y - 2 * sz, x + 10 * sz, y - 5 * f * sz - 2 * sz); c.stroke(); }
+  c.restore();
+}
+function scene5A(c, lt) { // 0..4.4
+  const dark = ease(seg(lt, 0.2, 2.0));
+  c.save(); cam(c, 540, 1100, lerp(1.0, 1.06, ease(seg(lt, 0, 4.4))));
+  morningValley(c, lt, dark * 0.85);
+  // kuş sürüsü (deniz yönünden)
+  const fp = seg(lt, 1.8, 4.4);
+  if (fp > 0) { flock(c, lerp(1400, 600, fp), lerp(500, 420, fp), 900, 500, 260, lt, 3, 1.4, `rgba(15,12,25,${0.9 * seg(lt, 1.8, 2.4)})`); flock(c, lerp(1600, 750, fp), lerp(300, 260, fp), 800, 260, 160, lt, 9, 1.0, 'rgba(15,12,25,0.85)'); }
+  for (let i = 0; i < 18; i++) soldier(c, 1250 - i * 80, 1290 + (i % 2) * 12, 0.22, { t: lt, ph: i, walk: 0 });
+  elephant(c, 568, 1600, 0.92, { t: lt, walk: 0, kneel: 1, trunkUp: -0.3, rider: (cc, x, y) => ebreheRider(cc, x, y + 10, 0.44, lt, { brow: 1.1, look: -0.5 + dark * 0.4 }) });
+  c.restore();
+  bloom(0.14);
+}
+function scene5B(c, lt) { // 0..4.05 kuşlar yakın
+  c.save();
+  skyGrad(c, [[0, '#0e0c1a'], [0.5, '#2a1f30'], [1, '#4a2a2a']]);
+  cloud(c, 300, 500, 1.6, '#2a2234', 'rgba(120,90,110,0.35)', 21); cloud(c, 820, 900, 1.3, '#241e2e', 'rgba(110,80,100,0.3)', 23);
+  flock(c, 540 - lt * 60, 700, 1400, 1200, 200, lt, 31, 1.2, 'rgba(10,8,18,0.8)');
+  const bs = [[1200, 600, 2.2, 0.0], [1350, 1000, 3.0, 0.4], [1250, 1450, 2.5, 0.8], [1500, 820, 1.8, 0.2]];
+  bs.forEach(([x0, y0, sc, d], i) => { const x = x0 - (lt + d) * 380, y = y0 + Math.sin(lt * 2 + i) * 30; bird(c, x, y, sc, { t: lt + i, ph: i * 1.7, stones: true, rot: -0.05 }); });
+  c.restore();
+  bloom(0.4);
+}
+function scene5(c, lt) { if (lt < 4.4) scene5A(c, lt); else scene5B(c, lt - 4.4); }
+
+// ============================================================
+//  SAHNE 6 — Taş yağmuru, ordu dağılır (T 39.2 – 43.9)
+// ============================================================
+function scene6(c, lt) {
+  const clear = ease(seg(lt, 2.6, 4.3));
+  c.save(); cam(c, 540, 1150, lerp(1.08, 1.0, ease(seg(lt, 0, 4.7))));
+  morningValley(c, lt, 0.85 - clear * 0.45);
+  flock(c, 540, 500, 1400, 500, 220, lt, 41, 1.2, `rgba(10,8,18,${0.85 * (1 - clear)})`);
+  // düşen taşlar
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 60; i++) { const st = hn(i) * 2.6, p = (lt - st) / 0.7; if (p < 0 || p > 1) continue; const x0 = hn(i * 3) * 1300 - 100, x = x0 - p * 180, y = 500 + p * 900; const g = c.createLinearGradient(x + 60, y - 160, x, y); g.addColorStop(0, 'rgba(255,140,50,0)'); g.addColorStop(1, 'rgba(255,190,110,0.9)'); c.strokeStyle = g; c.lineWidth = 6; c.beginPath(); c.moveTo(x + 60, y - 160); c.lineTo(x, y); c.stroke(); glow(c, x, y, 26, 'rgba(255,170,80,A)', 0.9); }
+  c.restore();
+  // ordu dağılıyor: devrilen kalkanlar/mızraklar, kalkan toz
+  for (let i = 0; i < 18; i++) { const hit = hn(i * 7) * 2.4 + 0.3, f = seg(lt, hit, hit + 0.6); const x = 1250 - i * 80, y = 1290 + (i % 2) * 12; if (f < 1) { c.save(); c.globalAlpha = 1 - f; c.translate(x, y); c.rotate(f * 1.2 * (i % 2 ? 1 : -1)); soldier(c, 0, 0, 0.22, { t: lt, ph: i, walk: 0 }); c.restore(); } if (f > 0 && f < 1) { c.globalAlpha = (1 - f) * 0.8; dust(c, x, y - 30, 120, 60, lt, 0.55); c.globalAlpha = 1; } if (f >= 1) { c.fillStyle = 'rgba(120,90,50,0.8)'; c.save(); c.translate(x, y); c.rotate(1.4); c.fillRect(-2, -60, 4, 70); c.restore(); } }
+  elephant(c, 568, 1600, 0.92, { t: lt, walk: 0, kneel: 1, trunkUp: -0.3, rider: null });
+  // rüzgârla savrulan kuru saman/yapraklar
+  if (clear > 0) { c.save(); for (let i = 0; i < 90; i++) { const x = frac(hn(i) + lt * (0.25 + hn(i * 2) * 0.3)) * 1400 - 200, y = 1250 + hn(i * 3) * 650 + Math.sin(lt * 3 + i) * 20; c.globalAlpha = clear * 0.9; c.fillStyle = i % 3 ? '#c9a45a' : '#a8843e'; c.save(); c.translate(x, y); c.rotate(lt * 4 + i); c.beginPath(); c.ellipse(0, 0, 12, 3.5, 0, 0, 6.283); c.fill(); c.restore(); } c.restore(); }
+  c.restore();
+  bloom(0.3 * (1 - clear) + 0.12);
+}
+
+// ============================================================
+//  SAHNE 7 — Mekke'de nur, kapanış (T 43.9 – 54.0)
+// ============================================================
+function scene7(c, lt) {
+  const rise = ease(seg(lt, 0.4, 3.0)), spread = ease(seg(lt, 3.2, 6.8));
+  c.save(); cam(c, 540, lerp(1150, 980, ease(seg(lt, 0, 7))), lerp(1.12, 1.0, ease(seg(lt, 0, 7))));
+  skyGrad(c, [[0, '#050818'], [0.4, '#0e1838'], [0.6, '#24305e'], [0.68, '#3a3a6a']]);
+  stars(c, lt, 0.7 + 0.3 * spread);
+  glow(c, 900, 620, 300, 'rgba(220,230,255,A)', 0.2); c.fillStyle = '#fbf5e0'; c.beginPath(); c.arc(900, 620, 40, 0, 6.283); c.fill(); c.fillStyle = '#0e1838'; c.beginPath(); c.arc(918, 610, 36, 0, 6.283); c.fill();
+  mountains(c, 1100, 280, 61, ['#1e2244', '#12142c'], -400, W + 400, 'rgba(150,170,255,0.35)');
+  const L1 = stoneHouses(c, -60, 1140, 1200, 0.5, 71, 0.5, true);
+  kaabaArt(c, 520, 1215, 0.55, { sideLit: '#2a2a40' });
+  const L2 = stoneHouses(c, -80, 1160, 1300, 0.75, 77, 0.45, true);
+  [...L1, ...L2].forEach(([x, y]) => glow(c, x, y, 40, 'rgba(255,190,100,A)', 0.5));
+  c.fillStyle = '#0c0e22'; c.fillRect(-400, 1300, W + 800, 1000);
+  // bir evden yükselen nur
+  const hx = 760, hy = 1236;
+  glow(c, hx, hy, 260 * (0.4 + rise), 'rgba(255,235,180,A)', 0.8 * rise);
+  if (rise > 0) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createLinearGradient(hx, hy, hx, -400); g.addColorStop(0, `rgba(255,240,200,${0.6 * rise})`); g.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(hx - 20, hy); c.lineTo(hx - 70 * rise, -400); c.lineTo(hx + 70 * rise, -400); c.lineTo(hx + 20, hy); c.fill(); c.restore(); }
+  rings(c, hx, hy - 300 * spread, lt, 3.3, 0.9, 3.4, 1300, 0.55, 'rgba(255,225,160,A)', 5);
+  motes(c, lt, 70, 13, 0, 0, W, 1300, 'rgba(255,230,170,A)', 2.4, 0.8 * spread);
+  c.restore();
+  bloom(0.25 + 0.12 * rise);
+  const ya = seg(lt, 3.4, 4.2) * (1 - seg(lt, 6.9, 7.3));
+  revealText(c, 'FİL YILI', W / 2, 360, 96, seg(lt, 3.4, 4.2), { spacing: 14, color: '#fff3dc', alpha: ya, glow: 'rgba(20,20,60,0.95)', blur: 30 });
+  spacedText(c, 'MİLADİ 571', W / 2, 460, 36, { spacing: 12, color: GOLD, alpha: ya, weight: 'normal' });
+  const e = seg(lt, 7.3, 7.9);
+  if (e > 0) {
+    c.fillStyle = `rgba(4,5,14,${0.75 * e})`; c.fillRect(0, 0, W, H);
+    spacedText(c, 'KISSA VAKTİ  •  BÖLÜM 3', W / 2, 700, 34, { spacing: 8, color: GOLD, alpha: e, weight: 'normal' });
+    spacedText(c, 'Bir sonraki kıssa için', W / 2, 820, 64, { color: CREAM, alpha: e, font: SERIF });
+    const pp = easeOutBack(seg(lt, 7.6, 8.2));
+    c.save(); c.globalAlpha = clamp(pp); c.translate(W / 2, 970); c.scale(pp, pp); c.fillStyle = GOLD; c.beginPath(); c.roundRect(-230, -62, 460, 124, 62); c.fill(); c.restore();
+    spacedText(c, 'TAKİP ET', W / 2, 972, 62, { spacing: 6, color: '#1a1020', alpha: clamp(pp), font: SANS });
+    spacedText(c, 'Yorumlara bir sonraki kıssayı yaz', W / 2, 1110, 34, { color: 'rgba(251,241,217,0.75)', alpha: seg(lt, 8.2, 8.7), weight: 'normal', font: SANS });
+  }
+}
+
+function scenePH(c, lt) { c.fillStyle = '#222'; c.fillRect(0, 0, W, H); }
+
+// ============================================================
+const CAPS = [
+  [0.2, 2.5, 'Kâbe\'yi yıkmak için yola çıkan bir ordu...'],
+  [2.6, 5.6, 've en önünde *devasa filler*.'],
+  [5.9, 9.4, 'Yemen valisi Ebrehe, Kâbe\'yi yıkmaya *ant içmişti*.'],
+  [9.5, 13.75, 'Ordusunun en önünde, *Mahmud* adında dev bir fil yürüyordu.'],
+  [13.95, 18.8, 'Mekke\'nin büyüklerinden Abdülmuttalib ise ondan sadece *develerini* istedi.'],
+  [19.0, 21.1, '"Develerin sahibi benim," dedi.'],
+  [21.15, 22.95, '"Kâbe\'nin de bir *sahibi* var.'],
+  [23.0, 24.4, '*Onu O korur.*"'],
+  [24.85, 27.25, 'Ertesi sabah ordu harekete geçti.'],
+  [27.3, 30.7, 'Ama dev fil, Kâbe\'ye doğru *tek bir adım* atmadı.'],
+  [30.9, 32.85, 'Sonra gökyüzü *karardı*.'],
+  [32.9, 34.95, '*Sürü sürü* kuşlar geldi.'],
+  [35.1, 39.2, 'Gagalarında ve pençelerinde, pişmiş çamurdan *taşlar* vardı.'],
+  [39.3, 43.5, 'Ve o koca ordu, *yenmiş ekin yaprağı* gibi oldu.'],
+  [44.05, 46.8, 'Aynı yıl Mekke\'de bir çocuk dünyaya geldi...'],
+  [47.1, 50.9, 'Âlemlere *rahmet* olarak gönderilecek olan Peygamber.'],
+];
+const SCENES = [[0, 5.75, scene1], [5.75, 13.85, scene2], [13.85, 24.6, scene3], [24.6, 30.75, scene4], [30.75, 39.2, scene5], [39.2, 43.9, scene6], [43.9, 54.0, scene7]];
+const WHITE_IN = {};
+const DUR = 54;
+window.DURATION = DUR; window.SCENES_T = SCENES.map(s => [s[0], s[1]]);
+function render(T) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  let si = SCENES.findIndex(s => T >= s[0] && T < s[1]); if (si < 0) si = SCENES.length - 1; const sc = SCENES[si];
+  const lt = T - sc[0];
+  ctx.save(); sc[2](ctx, lt); ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  paperOverlay(0.16);
+  ctx.drawImage(VIGNETTE, 0, 0);
+  // altyazı arkası yumuşak koyu bant
+  if (CAPS.some(k => T >= k[0] && T < k[1])) { const g = ctx.createLinearGradient(0, 1120, 0, 1380); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.32)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 1120, W, 260); }
+  drawCaption(ctx, T);
+  const d = 0.22; let fade = 0, fcol = '0,0,0';
+  if (sc[0] > 0) { fade = Math.max(fade, 1 - seg(lt, 0, d)); if (WHITE_IN[si]) fcol = '255,246,225'; }
+  if (sc[1] < DUR) { const f2 = seg(lt, sc[1] - sc[0] - d, sc[1] - sc[0]); if (f2 > fade) { fade = f2; fcol = WHITE_IN[si + 1] ? '255,246,225' : '0,0,0'; } }
+  if (fade > 0) { ctx.fillStyle = `rgba(${fcol},${fade})`; ctx.fillRect(0, 0, W, H); }
+  ctx.globalAlpha = 0.045; ctx.fillStyle = GRAIN[Math.floor(T * 12) % 4]; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+}
+window.render = render;
+window.frameJPEG = (t, q) => { render(t); return cv.toDataURL('image/jpeg', q); };
+window.ready = document.fonts.ready.then(() => { render(0); return true; });
+</script>
+</body></html>
